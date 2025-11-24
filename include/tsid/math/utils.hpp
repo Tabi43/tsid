@@ -175,6 +175,26 @@ bool readMatrixFromFile(const std::string& filename,
   return true;
 }
 
+double decreasingBellShapedFunction(double x_min, double x_max, double y_min = 0.0, double y_max = 1.0, double x) {
+  if (x <= x_min)
+    return y_max;
+  else if (x >= x_max)
+    return y_min;
+  else {
+    double cos_arg = ((x - x_min) * M_PI) / (x_max - x_min);
+    return (y_max - y_min) * (0.5 * cos(cos_arg) + 0.5) + y_min;
+  }
+}
+
+double increasingBellShapedFunction(double x_min, double x_max, double y_min = 0.0, double y_max = 1.0, double x) {
+  if (x <= x_min)
+    return y_min;
+  else if (x >= x_max)
+    return y_max;
+  else {
+    double cos_arg = ((x - x_min)* M_PI) / (x_max - x_min) + M_PI;
+    return (y_max - y_min) * (0.5 * cos(cos_arg) + 0.5) + y_min;
+
 }  // namespace math
 }  // namespace tsid
 
