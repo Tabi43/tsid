@@ -504,6 +504,7 @@ bool InverseDynamicsFormulationAccForce::removeTask(const std::string& taskName,
   return false;
 }
 
+// TODO:: Consider to add a deactivation of the task instead of a removal
 bool InverseDynamicsFormulationAccForce::removeRigidContact(
     const std::string& contactName, double transition_duration) {
   if (transition_duration > 0.0) {

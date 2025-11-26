@@ -51,7 +51,7 @@ enum TSID_DLLAPI SolverHQP {
 #endif
 #ifdef QPOASES_FOUND
   ,
-  SOLVER_HQP_OASES
+  SOLVER_HQP_QPOASES
 #endif
 };
 

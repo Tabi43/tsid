@@ -175,7 +175,7 @@ bool readMatrixFromFile(const std::string& filename,
   return true;
 }
 
-double decreasingBellShapedFunction(double x_min, double x_max, double y_min = 0.0, double y_max = 1.0, double x) {
+inline double decreasingBellShapedFunction(double x_min, double x_max, double x, double y_min = 0.0, double y_max = 1.0) {
   if (x <= x_min)
     return y_max;
   else if (x >= x_max)
@@ -186,7 +186,7 @@ double decreasingBellShapedFunction(double x_min, double x_max, double y_min = 0
   }
 }
 
-double increasingBellShapedFunction(double x_min, double x_max, double y_min = 0.0, double y_max = 1.0, double x) {
+inline double increasingBellShapedFunction(double x_min, double x_max, double x, double y_min = 0.0, double y_max = 1.0) {
   if (x <= x_min)
     return y_min;
   else if (x >= x_max)
@@ -194,6 +194,28 @@ double increasingBellShapedFunction(double x_min, double x_max, double y_min = 0
   else {
     double cos_arg = ((x - x_min)* M_PI) / (x_max - x_min) + M_PI;
     return (y_max - y_min) * (0.5 * cos(cos_arg) + 0.5) + y_min;
+  }
+}
+
+inline Matrix mvstack(const Matrix &m1, const Matrix &m2) {
+    if (m1.cols() == 0) {
+        return m2;
+    }
+    if (m2.cols() == 0) {
+        return m1;
+    }
+    return (Matrix(m1.rows() + m2.rows(), m1.cols()) << m1, m2).finished();
+}
+
+inline Vector vvstack(const Vector &v1, const Vector &v2) {
+    if (v1.cols() == 0) {
+        return v2;
+    }
+    if (v2.cols() == 0) {
+        return v1;
+    }
+    return (Vector(v1.rows() + v2.rows()) << v1, v2).finished();
+}
 
 }  // namespace math
 }  // namespace tsid

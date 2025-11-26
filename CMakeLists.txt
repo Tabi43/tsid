@@ -114,6 +114,11 @@ if(qpmad_FOUND)
   add_project_dependency(qpmad QUIET)
 endif()
 
+find_package(qpOASES QUIET) # optional
+if(qpOASES_FOUND)
+  message(STATUS "qpOASES found - building with qpOASES support")
+endif()
+
 if(BUILD_TESTING)
   find_package(Boost REQUIRED COMPONENTS unit_test_framework)
 endif(BUILD_TESTING)
@@ -329,6 +334,19 @@ if(NOT BUILD_STANDALONE_PYTHON_INTERFACE)
   if(qpmad_FOUND)
     target_include_directories(${PROJECT_NAME} PUBLIC ${qpmad_INCLUDE_DIRS})
     target_compile_definitions(${PROJECT_NAME} PUBLIC -DTSID_QPMAD_FOUND)
+  endif()
+
+  if(qpOASES_FOUND)
+    # Create an imported target for qpOASES if it doesn't exist
+    if(NOT TARGET qpOASES::qpOASES)
+      add_library(qpOASES::qpOASES STATIC IMPORTED)
+      set_target_properties(qpOASES::qpOASES PROPERTIES
+        IMPORTED_LOCATION "${qpOASES_LIBRARY}"
+        INTERFACE_INCLUDE_DIRECTORIES "${qpOASES_INCLUDE_DIR}"
+      )
+    endif()
+    target_link_libraries(${PROJECT_NAME} PUBLIC qpOASES::qpOASES)
+    target_compile_definitions(${PROJECT_NAME} PUBLIC -DQPOASES_FOUND)
   endif()
 
   if(SUFFIX_SO_VERSION)

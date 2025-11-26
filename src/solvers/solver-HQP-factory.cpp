@@ -19,7 +19,7 @@
 #endif
 
 #ifdef QPOASES_FOUND
-#include <tsid/solvers/solver-HQP-qpoases.hh>
+#include <tsid/solvers/solver-HQP-qpoases.hpp>
 #endif
 
 namespace tsid {
