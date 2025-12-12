@@ -51,6 +51,7 @@ if(NOT BUILD_STANDALONE_PYTHON_INTERFACE)
 
   add_testcase(math_utils)
   add_testcase(hqp_solvers)
+  add_testcase(hierarchical_qp)
 
   add_testcase(set_gravity)
   add_test_cflags(set_gravity

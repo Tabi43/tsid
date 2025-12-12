@@ -20,6 +20,9 @@
 #ifdef TSID_QPMAD_FOUND
 #include <tsid/solvers/solver-HQP-qpmad.hpp>
 #endif
+#ifdef QPOASES_FOUND
+#include <tsid/solvers/solver-HQP-qpoases.hpp>
+#endif
 
 #include <tsid/math/utils.hpp>
 #include <tsid/math/constraint-equality.hpp>
@@ -173,6 +176,7 @@ BOOST_AUTO_TEST_SUITE(BOOST_TEST_MODULE)
 #define PROFILE_PROXQP "Proxqp"
 #define PROFILE_OSQP "OSQP"
 #define PROFILE_QPMAD "QPMAD"
+#define PROFILE_QPOASES "qpOASES"
 
 BOOST_AUTO_TEST_CASE(test_eiquadprog_classic_vs_rt_vs_fast_vs_proxqp) {
   std::cout << "test_eiquadprog_classic_vs_rt_vs_fast\n";
@@ -447,6 +451,14 @@ BOOST_AUTO_TEST_CASE(test_eiquadprog_classic_vs_rt_vs_fast_vs_proxqp) {
 #ifdef TSID_WITH_OSQP
   delete solver_osqp;
 #endif
+
+#ifdef TSID_QPMAD_FOUND
+  delete solver_qpmad;
+#endif
 }
+
+#ifdef QPOASES_FOUND
+  
+#endif
 
 BOOST_AUTO_TEST_SUITE_END()

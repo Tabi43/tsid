@@ -19,7 +19,16 @@ typedef math::RefVector RefVector;
 typedef math::ConstRefVector ConstRefVector;
 typedef math::ConstRefMatrix ConstRefMatrix;
 
+/**
+ * Structure representing a task at a specific priority level in the HQP.
+ * 
+ *  Ax - b = 0
+ *  Cx -d <= 0 
+ * 
+ */
 struct ConstraintLevelTask {
+  Matrix WE_;  // Weight matrix of equalities
+  Matrix WI_;  // Weight matrix of inequalities
   Matrix A_;
   Vector b_;
   Matrix C_;
@@ -69,7 +78,7 @@ private:
   qpOASES::Options QP_options;
 
   /** Hessian regularization factor */
-  double m_hessian_regularization = 1e-8;
+  double m_hessian_regularization = 1e-12;
 
   /** Common matrices */
   Matrix m_identityNs;
@@ -79,19 +88,19 @@ private:
   size_t m_nSlackVariables;
 
   /** Number of Decision Variables */
-  size_t m_nDecisionVariables;
+  size_t m_nDecisionVariables = 0;
 
   /** Current priority level index */
-  int m_p;
+  int m_p = 0;
 
   /** Total number of priority levels */
-  int m_nPriorityLevels;
+  size_t m_nPriorityLevels = 0;
 
   /** Number of QP decision variables including slack */
-  int m_nQpDecisionVariables;
+  int m_nQpDecisionVariables = 0;
 
   /** Number of QP constraints */
-  int m_nQpConstraints;
+  int m_nQpConstraints = 0;
 
   /** Container for tasks in current priority level */
   std::vector<ConstraintLevelTask> m_currentLevelTasks;

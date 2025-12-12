@@ -35,6 +35,9 @@ add_definitions(-Wno-sign-conversion)
 
 add_definitions(-Werror=suggest-override)
 
+# Enable debug output for TSID
+add_definitions(-DTSID_DEBUG)
+
 # Project configuration
 if(NOT BUILD_STANDALONE_PYTHON_INTERFACE)
   set(PROJECT_USE_CMAKE_EXPORT TRUE)
@@ -107,6 +110,15 @@ endif(BUILD_PYTHON_INTERFACE)
 
 add_project_dependency(pinocchio 2.3.1 REQUIRED)
 add_project_dependency(eiquadprog 1.1.3 REQUIRED)
+
+find_package(console_bridge REQUIRED)
+if(console_bridge_FOUND AND NOT TARGET console_bridge::console_bridge)
+  add_library(console_bridge::console_bridge INTERFACE IMPORTED)
+  set_target_properties(console_bridge::console_bridge PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES "${console_bridge_INCLUDE_DIRS}"
+    INTERFACE_LINK_LIBRARIES      "${console_bridge_LIBRARIES}"
+  )
+endif()
 
 find_package(qpmad QUIET) # optional
 if(qpmad_FOUND)

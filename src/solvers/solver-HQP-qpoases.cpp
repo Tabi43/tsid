@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2017 CNRS
+//
 //
 
 #include "tsid/solvers/solver-HQP-qpoases.hpp"
@@ -13,6 +13,8 @@ using namespace Eigen;
 Solver_HQP_qpoases::Solver_HQP_qpoases(const std::string& name): SolverHQPBase(name) {
     m_nSlackVariables = 0;
     m_nDecisionVariables = 0;
+    m_nQpDecisionVariables = 0;
+    m_nQpConstraints = 0;
 
     QP_options.setToMPC();
     QP_options.printLevel = qpOASES::PL_NONE;
@@ -34,7 +36,9 @@ void Solver_HQP_qpoases::generateHmatrix() {
         Hpp1tl += Matrix::Identity(m_nDecisionVariables, m_nDecisionVariables) * m_hessian_regularization;
     }
 
-    Hpp1 << Hpp1tl, m_zeroNsNd.transpose(), m_zeroNsNd, m_identityNs;
+    Hpp1 << Hpp1tl, m_zeroNsNd.transpose(), 
+            m_zeroNsNd, m_identityNs;
+
     m_Hpp1 = Hpp1;
 }
 
@@ -125,6 +129,7 @@ void Solver_HQP_qpoases::initializeVariables() {
         m_vacc = Vector::Zero(0);
         m_firstTask = false;
     } else {
+        // Optimize for those varibles free to move
         m_nDecisionVariables = m_Zp.cols();
     }
 
@@ -136,10 +141,17 @@ void Solver_HQP_qpoases::resize(unsigned int n, unsigned int neq, unsigned int n
     // Not useful for this solver
 }
 
+/** Controllata ed è corretta. Trasforma la task TSID in Task "ETH" */
 void Solver_HQP_qpoases::retrieveQPData(const HQPData& problemData, const bool hessianRegularization) {
 
+    if(hessianRegularization) {
+        m_hessian_regularization = 1e-12;
+    } else {
+        m_hessian_regularization = 0.0;
+    }
+
     // Set the number of priority levels
-    m_nPriorityLevels = static_cast<int>(problemData.size());
+    m_nPriorityLevels = problemData.size();
     
     // Clear the container for all priority levels
     m_currentLevelTasks.clear();
@@ -156,6 +168,7 @@ void Solver_HQP_qpoases::retrieveQPData(const HQPData& problemData, const bool h
         for (const auto& task_pair : cl) {
             auto constr = task_pair.second;
             
+            // Set number of decision variables
             if (n_vars == 0) {
                 n_vars = constr->cols();  // Get number of variables from first constraint
             }
@@ -171,16 +184,20 @@ void Solver_HQP_qpoases::retrieveQPData(const HQPData& problemData, const bool h
         
         // Create single aggregated task for this priority level
         ConstraintLevelTask aggregated_task;
+
+        // TODO: weigths not consider at the moment
         
         // Initialize matrices with correct dimensions
         if (total_eq_rows > 0) {
             aggregated_task.A_ = Matrix::Zero(total_eq_rows, n_vars);
             aggregated_task.b_ = Vector::Zero(total_eq_rows);
+            aggregated_task.WE_ = Matrix::Identity(total_eq_rows, total_eq_rows);
         }
         
         if (total_ineq_rows > 0) {
             aggregated_task.C_ = Matrix::Zero(total_ineq_rows, n_vars);
             aggregated_task.d_ = Vector::Zero(total_ineq_rows);
+            aggregated_task.WI_ = Matrix::Identity(total_ineq_rows, total_ineq_rows);
         }
         
         // Second pass: fill the matrices
@@ -194,38 +211,42 @@ void Solver_HQP_qpoases::retrieveQPData(const HQPData& problemData, const bool h
             if (constr->isEquality()) {
                 // Add equality constraint: A*x = b
                 unsigned int rows = constr->rows();
-                aggregated_task.A_.middleRows(eq_row_idx, rows) = weight * constr->matrix();
-                aggregated_task.b_.segment(eq_row_idx, rows) = weight * constr->vector();
+                aggregated_task.A_.middleRows(eq_row_idx, rows).noalias() = constr->matrix();
+                aggregated_task.b_.segment(eq_row_idx, rows).noalias() = constr->vector();
+                aggregated_task.WE_.block(eq_row_idx, eq_row_idx, rows, rows).noalias() = Matrix::Identity(rows, rows) * weight;
                 eq_row_idx += rows;
                 
             } else if (constr->isInequality()) {
-                // Add inequality constraint: lb <= A*x <= ub
+                // Add inequality constraint: lb <= A*x <= ubm_xStar
                 // Converted to: A*x - ub <= 0 and -A*x + lb <= 0
                 unsigned int rows = constr->rows();
+
+                aggregated_task.WI_.block(ineq_row_idx, ineq_row_idx, 2 * rows, 2 * rows).noalias() = Matrix::Identity(2 * rows, 2 * rows) * weight;
                 
                 // First constraint: A*x <= ub  ->  A*x - ub <= 0
-                aggregated_task.C_.middleRows(ineq_row_idx, rows) = weight * constr->matrix();
-                aggregated_task.d_.segment(ineq_row_idx, rows) = weight * constr->upperBound();
+                aggregated_task.C_.middleRows(ineq_row_idx, rows).noalias() = constr->matrix();
+                aggregated_task.d_.segment(ineq_row_idx, rows).noalias() = constr->upperBound();
                 ineq_row_idx += rows;
                 
                 // Second constraint: lb <= A*x  ->  -A*x + lb <= 0
-                aggregated_task.C_.middleRows(ineq_row_idx, rows) = -weight * constr->matrix();
-                aggregated_task.d_.segment(ineq_row_idx, rows) = -weight * constr->lowerBound();
+                aggregated_task.C_.middleRows(ineq_row_idx, rows).noalias() = -constr->matrix();
+                aggregated_task.d_.segment(ineq_row_idx, rows).noalias() = -constr->lowerBound();
                 ineq_row_idx += rows;
                 
             } else if (constr->isBound()) {
                 // Add bound constraint: lb <= x <= ub
                 // Converted to: x - ub <= 0 and -x + lb <= 0
                 unsigned int rows = constr->rows();
+                aggregated_task.WI_.block(ineq_row_idx, ineq_row_idx, 2 * rows, 2 * rows).noalias() = Matrix::Identity(2 * rows, 2 * rows) * weight;
                 
                 // First constraint: x <= ub  ->  x - ub <= 0
-                aggregated_task.C_.middleRows(ineq_row_idx, rows) = weight * Matrix::Identity(rows, n_vars);
-                aggregated_task.d_.segment(ineq_row_idx, rows) = weight * constr->upperBound();
+                aggregated_task.C_.middleRows(ineq_row_idx, rows).noalias() = Matrix::Identity(rows, n_vars);
+                aggregated_task.d_.segment(ineq_row_idx, rows).noalias() = constr->upperBound();
                 ineq_row_idx += rows;
                 
                 // Second constraint: lb <= x  ->  -x + lb <= 0
-                aggregated_task.C_.middleRows(ineq_row_idx, rows) = -weight * Matrix::Identity(rows, n_vars);
-                aggregated_task.d_.segment(ineq_row_idx, rows) = -weight * constr->lowerBound();
+                aggregated_task.C_.middleRows(ineq_row_idx, rows).noalias() = -Matrix::Identity(rows, n_vars);
+                aggregated_task.d_.segment(ineq_row_idx, rows).noalias() = -constr->lowerBound();
                 ineq_row_idx += rows;
             }
         }
@@ -242,7 +263,13 @@ const HQPOutput& Solver_HQP_qpoases::solve(const HQPData& problemData) {
 
     retrieveQPData(problemData);
 
-    for(int p = 0; p < m_nPriorityLevels; p++) {
+    const size_t lastTaskIndex = m_nPriorityLevels - 1; 
+
+    #ifdef TSID_DEBUG
+    std::cout << "Solving HQP with " << m_nPriorityLevels << " priority levels." << std::endl;
+    #endif
+
+    for(int p = 0; p <= lastTaskIndex; ++p) {
         m_p = p;    // Mark the actual priority level
 
         // Initialize variables for the upcoming QP problem
@@ -254,6 +281,18 @@ const HQPOutput& Solver_HQP_qpoases::solve(const HQPData& problemData) {
         generateDmatrix();
         generateFvector();
 
+        #ifdef TSID_DEBUG
+        std::cout << "Level " << p << ": " << std::endl
+                    << "Task equalities A: " << m_currentLevelTasks[m_p].A_.rows() << " x " << m_currentLevelTasks[m_p].A_.cols() << std::endl
+                    << "Task equalities b: " << m_currentLevelTasks[m_p].b_.rows() << std::endl
+                    << "Task inequalities C: " << m_currentLevelTasks[m_p].C_.rows() <<  " x " << m_currentLevelTasks[m_p].C_.cols() << std::endl
+                    << "Task inequalities d: " << m_currentLevelTasks[m_p].d_.rows() << std::endl
+                    << "Hessian matrix Hpp1: " << m_Hpp1.rows() << " x " << m_Hpp1.cols() << std::endl
+                    << "Gradient vector cpp1: " << m_cpp1.rows() << std::endl
+                    << "Inequality matrix Dpp1: " << m_Dpp1.rows() << " x " << m_Dpp1.cols() << std::endl
+                    << "Inequality vector fpp1: " << m_fpp1.rows() << std::endl;
+        #endif
+
         // Solve QP
         solveQP(isStable);
 
@@ -261,10 +300,20 @@ const HQPOutput& Solver_HQP_qpoases::solve(const HQPData& problemData) {
 
         updateXstar();
 
-        if(p < m_nPriorityLevels - 1) {
+        if(p != lastTaskIndex) {
             updateSolver();
         }
 
+        #ifdef TSID_DEBUG
+        if(isStable) {
+            std::cout << "QP at level " << p << " solved successfully." << std::endl;
+            std::cout << "Current solution x*: " << m_xStar.rows() << std::endl;
+            std::cout << "-------------------" << std::endl;
+            std::cout << "Zp matrix for next level: " << m_Zp.rows() << " x " << m_Zp.cols() << std::endl;
+        } else {
+            std::cout << "QP at level " << p << " is infeasible." << std::endl;
+        }
+        #endif  
     }
 
     // Make the output available
@@ -279,20 +328,35 @@ const HQPOutput& Solver_HQP_qpoases::solve(const HQPData& problemData) {
 }
 
 void Solver_HQP_qpoases::solveQP(bool &isStable) {
+    const size_t m_nQpDecisionVariables = m_nDecisionVariables + m_nSlackVariables;
+    const size_t m_nQpConstraints = m_fpp1.size();
 
     // Create qpOASES problem
     qpOASES::QProblem qpProblem(m_nQpDecisionVariables, m_nQpConstraints);
 
     // Set options
     qpProblem.setOptions(QP_options);
-    qpProblem.setPrintLevel(qpOASES::PL_NONE);
+    qpProblem.setPrintLevel(qpOASES::PL_HIGH);  // Enable debug output
 
     // Maximum number of calculation
     int nWSR = 100;
 
+    #ifdef TSID_DEBUG
+    std::cout << "Calling qpOASES init..." << std::endl;
+    #endif
     // Initialize QP problem
+    // qpOASES solves: min 0.5*x'*H*x + g'*x
+    //                 s.t. lbA <= A*x <= ubA
+    //                      lb <= x <= ub
     qpOASES::returnValue qp_status =
-        qpProblem.init(m_Hpp1.data(), m_cpp1.data(), m_Dpp1.data(), nullptr, nullptr, nullptr, m_fpp1.data(), nWSR);
+        qpProblem.init(m_Hpp1.data(), m_cpp1.data(), 
+                       m_Dpp1.data(), nullptr, nullptr, 
+                       nullptr, m_fpp1.data(), nWSR);
+
+    #ifdef TSID_DEBUG    
+    std::cout << std::endl <<"qpOASES returned: " << qp_status << " (0=SUCCESS)" << std::endl;
+    std::cout << "===================\n" << std::endl;
+    #endif
 
     if (qp_status != qpOASES::SUCCESSFUL_RETURN) {
         isStable = false;
