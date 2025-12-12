@@ -80,6 +80,9 @@ private:
   /** Hessian regularization factor */
   double m_hessian_regularization = 1e-12;
 
+  /* Last QP output status */
+  HQPStatus m_lastQpStatus;
+
   /** Common matrices */
   Matrix m_identityNs;
   Matrix m_zeroNsNd;

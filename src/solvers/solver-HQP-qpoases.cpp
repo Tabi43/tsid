@@ -318,10 +318,10 @@ const HQPOutput& Solver_HQP_qpoases::solve(const HQPData& problemData) {
 
     // Make the output available
     if(isStable) {
-        m_output.status = HQP_STATUS_OPTIMAL;
+        m_output.status = m_lastQpStatus;
         m_output.x = m_xStar;
     } else {
-        m_output.status = HQP_STATUS_INFEASIBLE;
+        m_output.status = m_lastQpStatus;
         m_output.x = Vector::Zero(m_nDecisionVariables);
     }
     return m_output;
@@ -358,6 +358,7 @@ void Solver_HQP_qpoases::solveQP(bool &isStable) {
     std::cout << "===================\n" << std::endl;
     #endif
 
+    // Check status before retrieving solution
     if (qp_status != qpOASES::SUCCESSFUL_RETURN) {
         isStable = false;
         return;
@@ -369,9 +370,22 @@ void Solver_HQP_qpoases::solveQP(bool &isStable) {
     // Solve QP and store the solution in 'm_sol'
     qpOASES::returnValue sol_status = qpProblem.getPrimalSolution(m_sol.data());
 
-    if (sol_status != qpOASES::SUCCESSFUL_RETURN) {
-        isStable = false;
-        return;
+    switch (sol_status) {
+        case qpOASES::SUCCESSFUL_RETURN:
+            m_lastQpStatus = HQP_STATUS_OPTIMAL;
+            break;
+        case qpOASES::RET_QP_INFEASIBLE:
+            m_lastQpStatus = HQP_STATUS_INFEASIBLE;
+            break;
+        case qpOASES::RET_QP_UNBOUNDED:
+            m_lastQpStatus = HQP_STATUS_UNBOUNDED;
+            break;
+        case qpOASES::RET_MAX_NWSR_REACHED:
+            m_lastQpStatus = HQP_STATUS_MAX_ITER_REACHED;
+            break;
+        default:
+            m_lastQpStatus = HQP_STATUS_UNKNOWN;
+            break;
     }
 
     isStable = (qp_status == qpOASES::SUCCESSFUL_RETURN) && (sol_status == qpOASES::SUCCESSFUL_RETURN);
