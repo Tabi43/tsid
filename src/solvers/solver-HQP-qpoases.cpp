@@ -30,8 +30,10 @@ void Solver_HQP_qpoases::generateHmatrix() {
     const auto& T = m_currentLevelTasks[m_p]; // Assuming single aggregated task per level
 
     if(T.A_.rows() > 0) {
-        Matrix temp = T.A_ * m_Zp;
-        Hpp1tl = temp.transpose() * temp;
+        Matrix AZ = T.A_ * m_Zp;
+        Matrix WAZ = T.WE_ * AZ;
+        Hpp1tl = AZ.transpose() * WAZ; // A*Z^T * WE * A*Z
+        //Hpp1tl = AZ.transpose() * AZ;
 
         Hpp1tl += Matrix::Identity(m_nDecisionVariables, m_nDecisionVariables) * m_hessian_regularization;
     }
@@ -77,7 +79,11 @@ void Solver_HQP_qpoases::generateCvector() {
     const auto& T = m_currentLevelTasks[m_p]; // Assuming single aggregated task per level
 
     if(T.A_.rows() > 0) {
-        cpp1u = (T.A_ * m_Zp).transpose() * (T.A_ * m_xStar - T.b_);
+        Matrix AZ = T.A_ * m_Zp;
+        Vector r0 = T.A_ * m_xStar - T.b_;
+        Vector Wr0 = T.WE_ * r0;
+        cpp1u = AZ.transpose() * Wr0; // A*Z^T * WE * (A*xStar - b)
+        //cpp1u = (T.A_ * m_Zp).transpose() * (T.A_ * m_xStar - T.b_);
     } else {
         cpp1u = Vector::Zero(m_nDecisionVariables);
     }
