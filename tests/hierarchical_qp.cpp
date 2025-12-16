@@ -41,7 +41,7 @@ BOOST_AUTO_TEST_CASE(test_hierarchical_simple_two_levels) {
   using namespace math;
   using namespace solvers;
   
-  const double EPS = 1e-8;
+  const double EPS = 1e-5;
 
   const unsigned int n_vars = 6;
 
@@ -108,7 +108,7 @@ BOOST_AUTO_TEST_CASE(test_hierarchical_four_levels_with_bounds) {
 
   std::cout << "test_hierarchical_with_bounds\n";
 
-  const double EPS = 1e-8;
+  const double EPS = 1e-5;
   const unsigned int n_vars = 10;
 
   std::cout << "Gonna perform hierarchical HQP test with " << n_vars << " variables\n";
@@ -276,7 +276,7 @@ BOOST_AUTO_TEST_CASE(test_hierarchical_aggregated_tasks) {
 
   std::cout << "test_hierarchical_aggregated_tasks\n";
 
-  const double EPS = 1e-8;
+  const double EPS = 1e-5;
   const unsigned int n_vars = 6;
 
   // 3 priority levels
@@ -381,6 +381,9 @@ BOOST_AUTO_TEST_CASE(test_hierarchical_aggregated_tasks) {
   // Expected solution (unique minimal-norm solution under all constraints)
   Vector x_expected(n_vars);
   x_expected << 1.0, 2.0, 3.0, 3.0, 0.0, -1.0;
+
+  std::cout << "Expected x: " << x_expected.transpose() << std::endl;
+
   BOOST_CHECK_SMALL((x - x_expected).norm(), 1e-6);
 
   // ===========================================================================

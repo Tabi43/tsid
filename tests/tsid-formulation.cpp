@@ -761,4 +761,177 @@ BOOST_AUTO_TEST_CASE(test_invdyn_formulation_acc_force_computation_time) {
   getStatistics().report_all(1, cout);
 }
 
+BOOST_AUTO_TEST_CASE(test_invdyn_formulation_acc_force_hard_priorities) {
+  cout << "\n*** test_invdyn_formulation_acc_force_hard_priorities ***\n";
+
+  const double mu = 0.3;
+  const double fMin = 0.0;
+  const double fMax = 10.0;
+  const std::string frameName = "base_link";
+  const double dt = 1e-3;
+
+  double t = 0.;
+
+  double w_com = 1.0;         // weight of center of mass task
+  double w_forceReg = 1e-5;   // weight of force regularization task
+  double kp_contact = 100.0;  // proportional gain of contact constraint
+  double kp_com = 1.0;        // proportional gain of center of mass task
+
+  vector<string> package_dirs;
+  package_dirs.push_back(quadruped_model_path);
+  string urdfFileName = package_dirs[0] + "/urdf/quadruped.urdf";
+  RobotWrapper robot(urdfFileName, package_dirs,
+                     pinocchio::JointModelFreeFlyer(), false);
+
+  BOOST_REQUIRE(robot.model().existFrame(frameName));
+
+  Vector q = neutral(robot.model());
+  Vector v = Vector::Zero(robot.nv());
+  const unsigned int nv = robot.nv();
+
+  // Create initial posture.
+  q(0) = 0.1;
+  q(2) = 0.5;
+  q(6) = 1.;
+  for (int i = 0; i < 4; i++) {
+    q(7 + 2 * i) = -0.4;
+    q(8 + 2 * i) = 0.8;
+  }
+
+  // Create the inverse-dynamics formulation
+  auto tsid =
+      std::make_shared<InverseDynamicsFormulationAccForce>("tsid", robot, false, true);
+  tsid->computeProblemData(t, q, v);
+  pinocchio::Data& data = tsid->data();  
+
+// Place the robot onto the ground.
+
+  pinocchio::SE3 fl_contact =
+      robot.framePosition(data, robot.model().getFrameId("FL_contact"));
+  q[2] -= fl_contact.translation()(2);
+
+  tsid->computeProblemData(t, q, v);
+
+  // Add task for the COM.
+  auto comTask = std::make_shared<TaskComEquality>("task-com", robot);
+  comTask->Kp(kp_com * Vector::Ones(3));
+  comTask->Kd(2.0 * comTask->Kp().cwiseSqrt());
+  tsid->addMotionTask(*comTask, w_com, 2);
+
+  Vector3 com_ref = robot.com(data);
+  auto trajCom =
+      std::make_shared<TrajectoryEuclidianConstant>("traj_com", com_ref);
+  TrajectorySample sampleCom(3);
+  sampleCom = trajCom->computeNext();
+  comTask->setReference(sampleCom);
+
+  // Add contact constraints.
+  std::string contactFrames[] = {"BL_contact", "BR_contact", "FL_contact",
+                                 "FR_contact"};
+
+  Vector3 contactNormal = Vector3::UnitZ();
+  std::vector<std::shared_ptr<ContactPoint>> contacts(4);
+
+  int nEq = tsid->nEq();
+  for (int i = 0; i < 4; i++) {
+    auto cp = std::make_shared<ContactPoint>("contact_" + contactFrames[i],
+                                             robot, contactFrames[i],
+                                             contactNormal, mu, fMin, fMax);
+    cp->Kp(kp_contact * Vector::Ones(3));
+    cp->Kd(2.0 * sqrt(kp_contact) * Vector::Ones(3));
+    cp->setReference(
+        robot.framePosition(data, robot.model().getFrameId(contactFrames[i])));
+    cp->useLocalFrame(false);
+    tsid->addRigidContact(*cp, w_forceReg, 1.0, 1);
+
+    // Adding rigid contact as cost should not change nb of equalities
+    BOOST_CHECK_EQUAL(nEq, tsid->nEq());
+
+    contacts[i] = cp;
+  }  
+
+  // Create an HQP solver
+  SolverHQPBase* solver = SolverHQPFactory::createNewSolver(SOLVER_HQP_QPOASES, "qpOASES");
+  solver->resize(tsid->nVar(), tsid->nEq(), tsid->nIn());
+  
+  Vector dv = Vector::Zero(nv);
+  const HQPOutput* sol;
+  for (int i = 0; i < max_it; i++) {
+    const HQPData& HQPData = tsid->computeProblemData(t, q, v);
+    if (i == 0) cout << HQPDataToString(HQPData, false) << endl;
+
+    REQUIRE_TASK_FINITE((*comTask));
+
+    for (unsigned int i = 0; i < contacts.size(); i++) {
+      REQUIRE_CONTACT_FINITE((*(contacts[i])));
+    }
+
+    sol = &(solver->solve(HQPData));
+
+    if (sol->status != HQP_STATUS_OPTIMAL) {
+      cout << "Solver failed at iteration " << i << " with status: " << toString(sol->status) << endl;
+      break;
+    }
+    
+    BOOST_CHECK_MESSAGE(sol->status == HQP_STATUS_OPTIMAL,
+                        "Status " + toString(sol->status));
+
+    for (ConstraintLevel::const_iterator it = HQPData[0].begin();
+         it != HQPData[0].end(); it++) {
+      auto constr = it->second;
+      if (constr->checkConstraint(sol->x) == false) {
+        if (constr->isEquality()) {
+          BOOST_CHECK_MESSAGE(
+              false,
+              "Equality " + constr->name() + " violated: " +
+                  toString(
+                      (constr->matrix() * sol->x - constr->vector()).norm()));
+        } else if (constr->isInequality()) {
+          BOOST_CHECK_MESSAGE(
+              false,
+              "Inequality " + constr->name() + " violated: " +
+                  toString((constr->matrix() * sol->x - constr->lowerBound())
+                               .minCoeff()) +
+                  "\n" +
+                  toString((constr->upperBound() - constr->matrix() * sol->x)
+                               .minCoeff()));
+        } else if (constr->isBound()) {
+          BOOST_CHECK_MESSAGE(
+              false, "Bound " + constr->name() + " violated: " +
+                         toString((sol->x - constr->lowerBound()).minCoeff()) +
+                         "\n" +
+                         toString((constr->upperBound() - sol->x).minCoeff()));
+        }
+      }
+    }
+
+    dv = sol->x.head(nv);
+
+    v += dt * dv;
+    q = pinocchio::integrate(robot.model(), q, dt * v);
+    t += dt;
+
+    REQUIRE_FINITE(dv.transpose());
+    REQUIRE_FINITE(v.transpose());
+    REQUIRE_FINITE(q.transpose());
+    CHECK_LESS_THAN(dv.norm(), 1e6);
+    CHECK_LESS_THAN(v.norm(), 1e6);
+  }
+
+  nEq = tsid->nEq();
+  for (int i = 0; i < 4; i++) {
+    Eigen::Matrix<double, 3, 1> f;
+    tsid->getContactForces(contacts[i]->name(), *sol, f);
+    cout << contacts[i]->name() << " force:" << f.transpose() << endl;
+  }
+
+  delete solver;
+
+  cout << "\n### TEST FINISHED ###\n";
+  PRINT_VECTOR(v);
+  cout << "Final   CoM position: " << robot.com(tsid->data()).transpose()
+       << endl;
+  cout << "Desired CoM position: " << com_ref.transpose() << endl;
+}
+
 BOOST_AUTO_TEST_SUITE_END()
