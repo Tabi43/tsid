@@ -241,6 +241,12 @@ BOOST_AUTO_TEST_CASE(test_eiquadprog_classic_vs_rt_vs_fast_vs_proxqp) {
   solver_qpmad->resize(n, neq, nin);
 #endif
 
+#ifdef QPOASES_FOUND
+  SolverHQPBase* solver_qpoases =
+      SolverHQPFactory::createNewSolver(SOLVER_HQP_QPOASES, "qpoases");
+  solver_qpoases->resize(n, neq, nin);
+#endif
+
   // CREATE PROBLEM DATA
   HQPData HQPData(2);
 
@@ -328,6 +334,13 @@ BOOST_AUTO_TEST_CASE(test_eiquadprog_classic_vs_rt_vs_fast_vs_proxqp) {
     const HQPOutput& output_qpmad = solver_qpmad->solve(HQPData);
     getProfiler().stop(PROFILE_QPMAD);
 #endif
+
+#ifdef QPOASES_FOUND
+    getProfiler().start(PROFILE_QPOASES);
+    const HQPOutput& output_qpoases = solver_qpoases->solve(HQPData);
+    getProfiler().stop(PROFILE_QPOASES);
+#endif
+
     // Loop to smooth variance for each problem
     for (unsigned int j = 0; j < nsmooth; j++) {
       getProfiler().start(PROFILE_EIQUADPROG_FAST);
@@ -359,6 +372,13 @@ BOOST_AUTO_TEST_CASE(test_eiquadprog_classic_vs_rt_vs_fast_vs_proxqp) {
       (void)solver_qpmad->solve(HQPData);
       getProfiler().stop(PROFILE_QPMAD);
 #endif
+
+#ifdef QPOASES_FOUND
+      getProfiler().start(PROFILE_QPOASES);
+      (void)solver_qpoases->solve(HQPData);
+      getProfiler().stop(PROFILE_QPOASES);
+#endif
+
     }
 
     getStatistics().store("active inequalities",
@@ -433,6 +453,12 @@ BOOST_AUTO_TEST_CASE(test_eiquadprog_classic_vs_rt_vs_fast_vs_proxqp) {
           output.x.isApprox(output_qpmad.x, EPS),
           "\nDiff QPMAD: " + toString((output.x - output_qpmad.x).norm()));
 #endif
+
+#ifdef QPOASES_FOUND
+      BOOST_CHECK_MESSAGE(
+          output.x.isApprox(output_qpoases.x, EPS),
+          "\nDiff QPOASES: " + toString((output.x - output_qpoases.x).norm()));
+#endif
     }
   }
 
@@ -455,10 +481,11 @@ BOOST_AUTO_TEST_CASE(test_eiquadprog_classic_vs_rt_vs_fast_vs_proxqp) {
 #ifdef TSID_QPMAD_FOUND
   delete solver_qpmad;
 #endif
-}
 
 #ifdef QPOASES_FOUND
-  
+  delete solver_qpoases;
 #endif
+
+}
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -114,7 +114,8 @@ class InverseDynamicsFormulationBase {
   virtual bool addRigidContact(ContactBase& contact,
                                double force_regularization_weight,
                                double motion_weight = 1.0,
-                               unsigned int motion_priority_level = 0) = 0;
+                               unsigned int motion_priority_level = 0, 
+                               bool add_reg_task = true) = 0;
 
   TSID_DEPRECATED virtual bool addRigidContact(ContactBase& contact);
 

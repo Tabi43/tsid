@@ -96,8 +96,6 @@ BOOST_AUTO_TEST_CASE(test_hierarchical_simple_two_levels) {
 BOOST_AUTO_TEST_CASE(test_hierarchical_three_levels_with_inequalities) {
   std::cout << "test_hierarchical_three_levels_with_inequalities\n";
   
-
-
   // TODO: Implement your test here
 }
 

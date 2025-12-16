@@ -163,7 +163,7 @@ bool InverseDynamicsFormulationAccForce::updateTaskWeight(
 
 bool InverseDynamicsFormulationAccForce::addRigidContact(
     ContactBase& contact, double force_regularization_weight,
-    double motion_weight, unsigned int motionPriorityLevel) {
+    double motion_weight, unsigned int motionPriorityLevel, bool add_reg_task) {
   auto cl = std::make_shared<ContactLevel>(contact);
   cl->index = m_k;
   m_k += contact.n_force();
@@ -198,7 +198,7 @@ bool InverseDynamicsFormulationAccForce::addRigidContact(
       contact.getForceRegularizationTask();
   cl->forceRegTask = std::make_shared<ConstraintEquality>(
       contact.name() + "_force_reg_task", forceRegConstr.rows(), m_v + m_k);
-  if(!m_hard_priority) m_hqpData[force_reg_priority_level].push_back(
+  if(add_reg_task) m_hqpData[force_reg_priority_level].push_back(
       solvers::make_pair<double, std::shared_ptr<ConstraintBase> >(
           force_regularization_weight, cl->forceRegTask));
 
@@ -551,7 +551,7 @@ bool InverseDynamicsFormulationAccForce::removeRigidContact(
 
   bool third_constraint_found =
       removeFromHqpData(contactName + "_force_reg_task");
-  assert(third_constraint_found);
+  // assert(third_constraint_found);
 
   bool contact_found = false;
   for (auto it = m_contacts.begin(); it != m_contacts.end(); it++) {
