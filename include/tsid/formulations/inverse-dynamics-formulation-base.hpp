@@ -75,7 +75,7 @@ class InverseDynamicsFormulationBase {
   typedef robots::RobotWrapper RobotWrapper;
 
   InverseDynamicsFormulationBase(const std::string& name, RobotWrapper& robot,
-                                 bool verbose = false);
+                                 bool verbose = false, bool hard_priority = false);
 
   virtual ~InverseDynamicsFormulationBase() = default;
 
@@ -156,6 +156,7 @@ class InverseDynamicsFormulationBase {
   std::string m_name;
   RobotWrapper m_robot;
   bool m_verbose;
+  bool m_hard_priority;
 };
 
 }  // namespace tsid

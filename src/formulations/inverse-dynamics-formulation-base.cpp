@@ -14,8 +14,8 @@ TaskLevelForce::TaskLevelForce(tasks::TaskContactForce& task,
     : task(task), priority(priority) {}
 
 InverseDynamicsFormulationBase::InverseDynamicsFormulationBase(
-    const std::string& name, RobotWrapper& robot, bool verbose)
-    : m_name(name), m_robot(robot), m_verbose(verbose) {}
+    const std::string& name, RobotWrapper& robot, bool verbose, bool hard_priority)
+    : m_name(name), m_robot(robot), m_verbose(verbose), m_hard_priority(hard_priority) {}
 
 MeasuredForceLevel::MeasuredForceLevel(
     contacts::MeasuredForceBase& measuredForce)

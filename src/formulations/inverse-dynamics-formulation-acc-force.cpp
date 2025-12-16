@@ -17,8 +17,8 @@ using namespace std;
 typedef pinocchio::Data Data;
 
 InverseDynamicsFormulationAccForce::InverseDynamicsFormulationAccForce(
-    const std::string& name, RobotWrapper& robot, bool verbose)
-    : InverseDynamicsFormulationBase(name, robot, verbose),
+    const std::string& name, RobotWrapper& robot, bool verbose, bool hard_priority)
+    : InverseDynamicsFormulationBase(name, robot, verbose, hard_priority),
       m_data(robot.model()),
       m_baseDynamics(new math::ConstraintEquality(
           "base-dynamics", robot.nv() - robot.na(), robot.nv())),
@@ -61,7 +61,7 @@ template <class TaskLevelPointer>
 void InverseDynamicsFormulationAccForce::addTask(TaskLevelPointer tl,
                                                  double weight,
                                                  unsigned int priorityLevel) {
-  if (priorityLevel > m_hqpData.size()) m_hqpData.resize(priorityLevel);
+  if (priorityLevel + 1 > m_hqpData.size()) m_hqpData.resize(priorityLevel+1);
   const ConstraintBase& c = tl->task.getConstraint();
   if (c.isEquality()) {
     tl->constraint =
@@ -170,17 +170,27 @@ bool InverseDynamicsFormulationAccForce::addRigidContact(
   m_contacts.push_back(cl);
   resizeHqpData();
 
+  int motion_priority_level = motionPriorityLevel;
+  int force_reg_priority_level = 1;
+  int force_constraint_priority_level = 0;
+
+  if(m_hard_priority) {
+    motion_priority_level = 1;
+    force_reg_priority_level = 1;
+    force_constraint_priority_level = 1;
+  }
+
   const ConstraintBase& motionConstr = contact.getMotionConstraint();
   cl->motionConstraint = std::make_shared<ConstraintEquality>(
       contact.name() + "_motion_task", motionConstr.rows(), m_v + m_k);
-  m_hqpData[motionPriorityLevel].push_back(
+  m_hqpData[motion_priority_level].push_back(
       solvers::make_pair<double, std::shared_ptr<ConstraintBase> >(
           motion_weight, cl->motionConstraint));
 
   const ConstraintInequality& forceConstr = contact.getForceConstraint();
   cl->forceConstraint = std::make_shared<ConstraintInequality>(
       contact.name() + "_force_constraint", forceConstr.rows(), m_v + m_k);
-  m_hqpData[0].push_back(
+  m_hqpData[force_constraint_priority_level].push_back(
       solvers::make_pair<double, std::shared_ptr<ConstraintBase> >(
           1.0, cl->forceConstraint));
 
@@ -188,7 +198,7 @@ bool InverseDynamicsFormulationAccForce::addRigidContact(
       contact.getForceRegularizationTask();
   cl->forceRegTask = std::make_shared<ConstraintEquality>(
       contact.name() + "_force_reg_task", forceRegConstr.rows(), m_v + m_k);
-  m_hqpData[1].push_back(
+  if(!m_hard_priority) m_hqpData[force_reg_priority_level].push_back(
       solvers::make_pair<double, std::shared_ptr<ConstraintBase> >(
           force_regularization_weight, cl->forceRegTask));
 

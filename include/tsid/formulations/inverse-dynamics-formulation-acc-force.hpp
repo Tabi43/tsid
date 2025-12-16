@@ -41,7 +41,7 @@ class InverseDynamicsFormulationAccForce
   typedef solvers::HQPOutput HQPOutput;
 
   InverseDynamicsFormulationAccForce(const std::string& name,
-                                     RobotWrapper& robot, bool verbose = false);
+                                     RobotWrapper& robot, bool verbose = false, bool hard_priority = false);
 
   Data& data() override;
 
