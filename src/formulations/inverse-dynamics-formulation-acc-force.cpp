@@ -3,6 +3,7 @@
 //
 
 #include "tsid/formulations/inverse-dynamics-formulation-acc-force.hpp"
+#include <cassert>
 
 #include "tsid/math/constraint-bound.hpp"
 #include "tsid/math/constraint-inequality.hpp"
@@ -33,7 +34,7 @@ InverseDynamicsFormulationAccForce::InverseDynamicsFormulationAccForce(
   m_Jc.setZero(m_k, m_v);
   h_fext.setZero(m_v);
   m_hqpData[0].push_back(
-      solvers::make_pair<double, std::shared_ptr<ConstraintBase> >(
+      solvers::make_pair<double, std::shared_ptr<ConstraintBase>>(
           1.0, m_baseDynamics));
 }
 
@@ -77,8 +78,8 @@ void InverseDynamicsFormulationAccForce::addTask(TaskLevelPointer tl,
   //  else
   //    tl->constraint = new ConstraintBound(c.name(), m_v+m_k);
   m_hqpData[priorityLevel].push_back(
-      make_pair<double, std::shared_ptr<ConstraintBase> >(weight,
-                                                          tl->constraint));
+      make_pair<double, std::shared_ptr<ConstraintBase>>(weight,
+                                                         tl->constraint));
 }
 
 bool InverseDynamicsFormulationAccForce::addMotionTask(
@@ -140,8 +141,8 @@ bool InverseDynamicsFormulationAccForce::addActuationTask(
   }
 
   m_hqpData[priorityLevel].push_back(
-      make_pair<double, std::shared_ptr<ConstraintBase> >(weight,
-                                                          tl->constraint));
+      make_pair<double, std::shared_ptr<ConstraintBase>>(weight,
+                                                         tl->constraint));
 
   return true;
 }
