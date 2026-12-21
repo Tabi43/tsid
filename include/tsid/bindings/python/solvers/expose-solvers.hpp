@@ -25,6 +25,9 @@
 #ifdef TSID_WITH_OSQP
 #include "tsid/bindings/python/solvers/solver-osqp.hpp"
 #endif
+#ifdef TSID_WITH_DAQP
+#include "tsid/bindings/python/solvers/solver-HQP-daqp.hpp"
+#endif
 #ifdef QPOASES_FOUND
 #include "tsid/bindings/python/solvers/solver-HQP-qpoases.hpp"
 #endif
@@ -35,6 +38,7 @@ namespace python {
 void exposeSolverHQuadProg();
 void exposeSolverProxQP();
 void exposeSolverOSQP();
+void exposeSolverDAQP();
 void exposeConstraintLevel();
 void exposeHQPData();
 void exposeHQPOutput();
@@ -44,6 +48,7 @@ inline void exposeSolvers() {
   exposeSolverHQPqpoases();
   exposeSolverProxQP();
   exposeSolverOSQP();
+  exposeSolverDAQP();
   exposeConstraintLevel();
   exposeHQPData();
   exposeHQPOutput();
