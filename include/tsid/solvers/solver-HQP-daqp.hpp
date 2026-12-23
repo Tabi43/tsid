@@ -41,6 +41,17 @@ class TSID_DLLAPI SolverHQPDAQP : public SolverHQPBase {
    * numerical DAQP data on every solve.
    */
   void setAssumeMatricesUnchanged(bool unchanged);
+
+  /** Where the last call of solve() ended. */
+  enum class Phase { NotCalled, Data, Setup, Update, Solve };
+
+  /** Diagnostics of the last call of solve(), next to its HQPOutput. */
+  struct CallDiagnostics {
+    Phase phase = Phase::NotCalled;
+    int exitflag = 0;             //!< raw DAQP exit flag (daqp/constants.h)
+    bool finitePrimal = false;    //!< right size, no NaN or infinite
+  };
+  const CallDiagnostics& getCallDiagnostics() const { return m_diagnostics; }
   bool getAssumeMatricesUnchanged() const { return m_assumeMatricesUnchanged; }
 
   const RowMajorMatrix& constraintMatrix() const { return m_A; }
@@ -74,7 +85,9 @@ class TSID_DLLAPI SolverHQPDAQP : public SolverHQPBase {
   unsigned int m_workspaceMaxSoftRows;
   bool m_workspaceUsesConventionalQP;
   Vector m_daqpLambda;
+  Vector m_activeSigns;  //!< final active set of the last solve: -1 lower, 1 upper
   bool m_assumeMatricesUnchanged;
+  CallDiagnostics m_diagnostics;
 };
 
 }  // namespace solvers

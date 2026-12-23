@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include <pinocchio/macros.hpp>
 
@@ -202,6 +203,7 @@ void SolverHQPDAQP::retrieveQPData(const HQPData& problemData, bool) {
   m_output.lambda.resize(m_totalRows);
   m_output.activeSet.resize(m_totalRows);
   m_daqpLambda.resize(row);
+  m_activeSigns.resize(row);
 
   if (m_workspace &&
       (m_workspaceRows != row ||
@@ -214,7 +216,28 @@ void SolverHQPDAQP::retrieveQPData(const HQPData& problemData, bool) {
 }
 
 const HQPOutput& SolverHQPDAQP::solve(const HQPData& problemData) {
-  retrieveQPData(problemData, false);
+  m_diagnostics = CallDiagnostics();
+  // DAQP takes a NaN bound, or a NaN in the row of an inequality, as a
+  // constraint that is always met.
+  bool finite = true;
+  for (const ConstraintLevel& level : problemData)
+    for (const auto& item : level) finite = finite && std::isfinite(item.first);
+  if (finite) {
+    retrieveQPData(problemData, false);
+    finite = m_A.allFinite() && m_H.allFinite() && m_f.allFinite() &&
+             !m_lower.hasNaN() && !m_upper.hasNaN() &&
+             !(m_lower.array() == m_upper.array() && m_lower.array().isInf())
+                  .any();
+  }
+  if (!finite) {
+    m_diagnostics.phase = Phase::Data;
+    m_output.x.setConstant(std::numeric_limits<double>::quiet_NaN());
+    m_output.status = HQP_STATUS_ERROR;
+    m_output.iterations = 0;
+    m_hasSolution = false;
+    resetWorkspace();
+    return m_output;
+  }
 
   DAQPProblem problem = {};
   problem.n = static_cast<int>(m_n);
@@ -232,9 +255,10 @@ const HQPOutput& SolverHQPDAQP::solve(const HQPData& problemData) {
 
   if (m_useWarmStart && m_hasSolution) {
     daqp_primal_init_active(&problem, m_output.x.data());
-    daqp_dual_init_active(&problem, m_daqpLambda.data());
+    daqp_dual_init_active(&problem, m_activeSigns.data());
   }
   m_daqpLambda.setZero();
+  m_activeSigns.setZero();
   DAQPResult result = {};
   result.x = m_output.x.data();
   result.lam = m_daqpLambda.size() == 0 ? nullptr : m_daqpLambda.data();
@@ -242,6 +266,7 @@ const HQPOutput& SolverHQPDAQP::solve(const HQPData& problemData) {
   bool normalizationChanged = false;
 
   if (!m_workspace) {
+    m_diagnostics.phase = Phase::Setup;
     m_workspace = std::make_unique<WorkspaceHolder>();
     daqp_default_settings(&m_workspace->settings);
     m_workspace->settings.iter_limit = static_cast<int>(m_maxIter);
@@ -255,6 +280,7 @@ const HQPOutput& SolverHQPDAQP::solve(const HQPData& problemData) {
                                       &result.setup_time, 1);
     normalizationChanged = !m_useConventionalQP;
   } else {
+    m_diagnostics.phase = Phase::Update;
     m_workspace->settings.iter_limit = static_cast<int>(m_maxIter);
     m_workspace->settings.time_limit = m_maxTime;
     int updateMask = DAQP_UPDATE_sense;
@@ -276,7 +302,6 @@ const HQPOutput& SolverHQPDAQP::solve(const HQPData& problemData) {
         daqp_update_ldp(updateMask, &m_workspace->workspace, &problem);
   }
 
-  const double dualTolerance = m_workspace->settings.dual_tol;
   if (result.exitflag >= 0) {
     if (!m_useConventionalQP && normalizationChanged) {
       // DAQP normalizes constraint rows during setup. Undo that normalization
@@ -295,12 +320,17 @@ const HQPOutput& SolverHQPDAQP::solve(const HQPData& problemData) {
         m_workspace->workspace.scaling[i] *= scale;
       }
     }
+    m_diagnostics.phase = Phase::Solve;
     daqp_solve(&result, &m_workspace->workspace);
-    // DAQP's public hierarchical result contains soft-level duals. TSID
-    // needs the final active-set signs to warm-start the next hierarchy.
-    if (!m_useConventionalQP)
-      daqp_extract_active_duals(&result, &m_workspace->workspace);
+    // DAQP's public hierarchical result contains soft-level duals. The final
+    // active set, which warm-starts the next call, is kept in the workspace.
+    const int* sense = m_workspace->workspace.sense;
+    for (int i = 0; i < problem.m; ++i)
+      m_activeSigns[i] = !(sense[i] & DAQP_ACTIVE)  ? 0.
+                         : (sense[i] & DAQP_LOWER) ? -1.
+                                                   : 1.;
   } else {
+    m_output.x.setConstant(std::numeric_limits<double>::quiet_NaN());
     resetWorkspace();
   }
 
@@ -308,7 +338,16 @@ const HQPOutput& SolverHQPDAQP::solve(const HQPData& problemData) {
   m_output.iterations = result.iter;
   m_output.lambda.setZero();
   m_output.lambda.head(problem.m) = m_daqpLambda;
-  if (result.exitflag > 0) {
+  m_diagnostics.exitflag = result.exitflag;
+  m_diagnostics.finitePrimal =
+      m_output.x.size() == static_cast<Eigen::Index>(m_n) &&
+      m_output.x.allFinite();
+  // 1 and 2 are the only candidates: the last level was solved, or the ones
+  // above it left no freedom. 3 is the point restored after the failure of a
+  // level, or no point at all for the first one.
+  if ((result.exitflag == DAQP_EXIT_OPTIMAL ||
+       result.exitflag == DAQP_EXIT_SOFT_OPTIMAL) &&
+      m_diagnostics.finitePrimal) {
     m_output.status = HQP_STATUS_OPTIMAL;
   } else if (result.exitflag == DAQP_EXIT_INFEASIBLE) {
     m_output.status = HQP_STATUS_INFEASIBLE;
@@ -321,10 +360,12 @@ const HQPOutput& SolverHQPDAQP::solve(const HQPData& problemData) {
     m_output.status = HQP_STATUS_ERROR;
   }
   m_hasSolution = m_output.status == HQP_STATUS_OPTIMAL;
+  // The active set of a failed call stays in the workspace: start again cold.
+  if (!m_hasSolution) resetWorkspace();
 
   int activeCount = 0;
-  for (Eigen::Index i = 0; i < m_output.lambda.size(); ++i) {
-    if (std::abs(m_output.lambda[i]) > dualTolerance) {
+  for (Eigen::Index i = 0; i < m_activeSigns.size(); ++i) {
+    if (m_activeSigns[i] != 0.) {
       m_output.activeSet[activeCount++] = static_cast<int>(i);
     }
   }
