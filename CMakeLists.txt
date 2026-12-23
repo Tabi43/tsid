@@ -29,6 +29,9 @@ option(
 option(BUILD_WITH_PROXQP "Support using the proxqp solver" OFF)
 option(BUILD_WITH_OSQP "Support using the osqp solver" OFF)
 option(BUILD_WITH_DAQP "Support using the DAQP hierarchical QP solver" OFF)
+option(BUILD_WITH_QPOASES "Support using the qpOASES solver" OFF)
+set(TSID_OUTPUT_NAME "tsid" CACHE STRING
+    "File name of the library: a build next to an installed TSID needs its own")
 
 # With pos, vel, acc awaiting renaming (e.g. in trajectory-base), we are
 # producing a ton of deprecation warnings. Ignoring them for now; remove this
@@ -133,9 +136,8 @@ if(qpmad_FOUND)
     add_project_dependency(qpmad QUIET)
 endif()
 
-find_package(qpOASES QUIET) # optional
-if(qpOASES_FOUND)
-  message(STATUS "qpOASES found - building with qpOASES support")
+if(BUILD_WITH_QPOASES)
+    find_package(qpOASES REQUIRED)
 endif()
 
 if(BUILD_TESTING)
@@ -200,7 +202,6 @@ set(${PROJECT_NAME}_SOLVERS_HEADERS
     include/tsid/solvers/solver-HQP-base.hpp
     include/tsid/solvers/solver-HQP-factory.hpp
     include/tsid/solvers/solver-HQP-factory.hxx
-    include/tsid/solvers/solver-HQP-qpoases.hpp
     include/tsid/solvers/solver-HQP-eiquadprog.hpp
     include/tsid/solvers/solver-HQP-eiquadprog-rt.hpp
     include/tsid/solvers/solver-HQP-eiquadprog-rt.hxx
@@ -239,6 +240,13 @@ if(BUILD_WITH_DAQP)
     list(
         APPEND ${PROJECT_NAME}_SOLVERS_HEADERS
         include/tsid/solvers/solver-HQP-daqp.hpp
+    )
+endif()
+
+if(BUILD_WITH_QPOASES)
+    list(
+        APPEND ${PROJECT_NAME}_SOLVERS_HEADERS
+        include/tsid/solvers/solver-HQP-qpoases.hpp
     )
 endif()
 
@@ -323,7 +331,6 @@ set(${PROJECT_NAME}_SOLVERS_SOURCES
     src/solvers/solver-HQP-factory.cpp
     src/solvers/solver-HQP-eiquadprog.cpp
     src/solvers/solver-HQP-eiquadprog-fast.cpp
-    src/solvers/solver-HQP-qpoases.cpp
     src/solvers/utils.cpp
 )
 
@@ -337,6 +344,10 @@ endif()
 
 if(BUILD_WITH_DAQP)
     list(APPEND ${PROJECT_NAME}_SOLVERS_SOURCES src/solvers/solver-HQP-daqp.cpp)
+endif()
+
+if(BUILD_WITH_QPOASES)
+    list(APPEND ${PROJECT_NAME}_SOLVERS_SOURCES src/solvers/solver-HQP-qpoases.cpp)
 endif()
 
 if(qpmad_FOUND)
@@ -425,6 +436,7 @@ if(NOT BUILD_STANDALONE_PYTHON_INTERFACE)
         target_compile_definitions(${PROJECT_NAME} PUBLIC -DQPOASES_FOUND)
     endif()
 
+    set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME ${TSID_OUTPUT_NAME})
     if(SUFFIX_SO_VERSION)
         set_target_properties(
             ${PROJECT_NAME}

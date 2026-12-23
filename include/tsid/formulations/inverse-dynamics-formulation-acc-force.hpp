@@ -69,6 +69,12 @@ class InverseDynamicsFormulationAccForce
 
   TSID_DEPRECATED bool addRigidContact(ContactBase& contact) override;
 
+  /** Priority level of the force regularization task of the contacts added
+   *  from now on (default 1, the only one before). */
+  void setForceRegularizationPriorityLevel(unsigned int level) {
+    m_forceRegPriorityLevel = static_cast<int>(level);
+  }
+
   bool updateRigidContactWeights(const std::string& contact_name,
                                  double force_regularization_weight,
                                  double motion_weight = -1.0) override;
@@ -120,6 +126,8 @@ class InverseDynamicsFormulationAccForce
   unsigned int m_in;  /// number of inequality constraints
   Matrix m_Jc;        /// contact force Jacobian
   std::shared_ptr<math::ConstraintEquality> m_baseDynamics;
+
+  int m_forceRegPriorityLevel = 1;
 
   bool m_solutionDecoded;
   Vector m_dv;

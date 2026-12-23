@@ -3,6 +3,7 @@
 //
 
 #include "tsid/formulations/inverse-dynamics-formulation-acc-force.hpp"
+#include <algorithm>
 #include <cassert>
 
 #include "tsid/math/constraint-bound.hpp"
@@ -172,14 +173,17 @@ bool InverseDynamicsFormulationAccForce::addRigidContact(
   resizeHqpData();
 
   int motion_priority_level = motionPriorityLevel;
-  int force_reg_priority_level = 1;
+  int force_reg_priority_level = m_forceRegPriorityLevel;
   int force_constraint_priority_level = 0;
 
   if(m_hard_priority) {
     motion_priority_level = 1;
-    force_reg_priority_level = 1;
     force_constraint_priority_level = 1;
   }
+
+  const auto levels = static_cast<std::size_t>(
+      std::max(motion_priority_level, force_reg_priority_level) + 1);
+  if (m_hqpData.size() < levels) m_hqpData.resize(levels);
 
   const ConstraintBase& motionConstr = contact.getMotionConstraint();
   cl->motionConstraint = std::make_shared<ConstraintEquality>(

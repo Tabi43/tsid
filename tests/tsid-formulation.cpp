@@ -761,6 +761,7 @@ BOOST_AUTO_TEST_CASE(test_invdyn_formulation_acc_force_computation_time) {
   getStatistics().report_all(1, cout);
 }
 
+#ifdef QPOASES_FOUND
 BOOST_AUTO_TEST_CASE(test_invdyn_formulation_acc_force_hard_priorities) {
   cout << "\n*** test_invdyn_formulation_acc_force_hard_priorities ***\n";
 
@@ -932,6 +933,45 @@ BOOST_AUTO_TEST_CASE(test_invdyn_formulation_acc_force_hard_priorities) {
   cout << "Final   CoM position: " << robot.com(tsid->data()).transpose()
        << endl;
   cout << "Desired CoM position: " << com_ref.transpose() << endl;
+}
+
+#endif  // QPOASES_FOUND
+
+BOOST_AUTO_TEST_CASE(test_force_regularization_priority_level) {
+  const string model = TSID_SOURCE_DIR "/models/quadruped";
+  RobotWrapper robot(model + "/urdf/quadruped.urdf", {model},
+                     pinocchio::JointModelFreeFlyer(), false);
+  Vector q = neutral(robot.model());
+  Vector v = Vector::Zero(robot.nv());
+  auto levelOf = [](const InverseDynamicsFormulationAccForce& tsid,
+                    const string& name) {
+    int found = -1;
+    for (size_t i = 0; i < tsid.m_hqpData.size(); ++i)
+      for (const auto& item : tsid.m_hqpData[i])
+        if (item.second->name() == name) {
+          BOOST_CHECK_EQUAL(found, -1);  // in one level only
+          found = static_cast<int>(i);
+        }
+    return found;
+  };
+  // Level asked for (0: not asked, the default) and level found.
+  for (const auto& [asked, expected] : {pair{0u, 1}, {1u, 1}, {3u, 3}}) {
+    InverseDynamicsFormulationAccForce tsid("tsid", robot);
+    tsid.computeProblemData(0.0, q, v);
+    if (asked > 0) tsid.setForceRegularizationPriorityLevel(asked);
+    ContactPoint contact("contact", robot, "FL_contact", Vector3::UnitZ(), 0.5,
+                         1.0, 100.0);
+    contact.setReference(robot.framePosition(
+        tsid.data(), robot.model().getFrameId("FL_contact")));
+    BOOST_REQUIRE(tsid.addRigidContact(contact, 1e-5, 1.0, 1));
+    BOOST_CHECK_EQUAL(levelOf(tsid, "contact_force_reg_task"), expected);
+    BOOST_CHECK_EQUAL(levelOf(tsid, "contact_motion_task"), 1);
+    BOOST_CHECK_EQUAL(levelOf(tsid, "contact_force_constraint"), 0);
+    BOOST_CHECK(tsid.updateRigidContactWeights("contact", 1e-3));
+    tsid.computeProblemData(0.0, q, v);
+    BOOST_CHECK(tsid.removeRigidContact("contact"));
+    BOOST_CHECK_EQUAL(levelOf(tsid, "contact_force_reg_task"), -1);
+  }
 }
 
 BOOST_AUTO_TEST_SUITE_END()
