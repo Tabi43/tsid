@@ -70,8 +70,12 @@ class InverseDynamicsFormulationAccForce
   TSID_DEPRECATED bool addRigidContact(ContactBase& contact) override;
 
   /** Priority level of the force regularization task of the contacts added
-   *  from now on (default 1, the only one before). */
+   *  from now on (default 1, the only one before). Level 0 is for the rigid
+   *  constraints, and hard_priority assigns the levels itself. */
   void setForceRegularizationPriorityLevel(unsigned int level) {
+    PINOCCHIO_CHECK_INPUT_ARGUMENT(level > 0, "The level needs to be positive");
+    PINOCCHIO_CHECK_INPUT_ARGUMENT(!m_hard_priority,
+                                   "Not available with hard_priority");
     m_forceRegPriorityLevel = static_cast<int>(level);
   }
 

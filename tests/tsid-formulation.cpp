@@ -10,6 +10,7 @@
 #include <tsid/contacts/contact-6d.hpp>
 #include <tsid/contacts/contact-point.hpp>
 #include <tsid/formulations/inverse-dynamics-formulation-acc-force.hpp>
+#include <tsid/tasks/task-actuation-bounds.hpp>
 #include <tsid/tasks/task-com-equality.hpp>
 #include <tsid/tasks/task-se3-equality.hpp>
 #include <tsid/tasks/task-joint-posture.hpp>
@@ -972,6 +973,26 @@ BOOST_AUTO_TEST_CASE(test_force_regularization_priority_level) {
     BOOST_CHECK(tsid.removeRigidContact("contact"));
     BOOST_CHECK_EQUAL(levelOf(tsid, "contact_force_reg_task"), -1);
   }
+}
+
+// The setter keeps the rigid level and hard_priority out; a task may ask for a level beyond the last one.
+BOOST_AUTO_TEST_CASE(test_priority_levels_are_checked) {
+  const string model = TSID_SOURCE_DIR "/models/quadruped";
+  RobotWrapper robot(model + "/urdf/quadruped.urdf", {model},
+                     pinocchio::JointModelFreeFlyer(), false);
+  InverseDynamicsFormulationAccForce tsid("tsid", robot);
+  BOOST_CHECK_THROW(tsid.setForceRegularizationPriorityLevel(0),
+                    std::invalid_argument);
+  InverseDynamicsFormulationAccForce hard("hard", robot, false, true);
+  BOOST_CHECK_THROW(hard.setForceRegularizationPriorityLevel(1),
+                    std::invalid_argument);
+
+  tasks::TaskActuationBounds bounds("bounds", robot);
+  bounds.setBounds(-Vector::Ones(robot.na()), Vector::Ones(robot.na()));
+  BOOST_REQUIRE(tsid.addActuationTask(bounds, 1.0, 3));
+  BOOST_REQUIRE_EQUAL(tsid.m_hqpData.size(), 4u);
+  BOOST_REQUIRE_EQUAL(tsid.m_hqpData[3].size(), 1u);
+  BOOST_CHECK_EQUAL(tsid.m_hqpData[3][0].second->name(), "bounds");
 }
 
 BOOST_AUTO_TEST_SUITE_END()

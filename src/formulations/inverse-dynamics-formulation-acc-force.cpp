@@ -126,7 +126,7 @@ bool InverseDynamicsFormulationAccForce::addActuationTask(
   auto tl = std::make_shared<TaskLevel>(task, priorityLevel);
   m_taskActuations.push_back(tl);
 
-  if (priorityLevel > m_hqpData.size()) m_hqpData.resize(priorityLevel);
+  if (priorityLevel + 1 > m_hqpData.size()) m_hqpData.resize(priorityLevel + 1);
 
   const ConstraintBase& c = tl->task.getConstraint();
   if (c.isEquality()) {
