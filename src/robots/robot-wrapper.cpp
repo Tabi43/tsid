@@ -241,7 +241,7 @@ void RobotWrapper::frameVelocity(const Data& data,
 Motion RobotWrapper::frameVelocityWorldOriented(
     const Data& data, const Model::FrameIndex index) const {
   Motion v_local, v_world;
-  SE3 oMi, oMi_rotation_only;
+  SE3 oMi, oMi_rotation_only = SE3::Identity();
   framePosition(data, index, oMi);
   frameVelocity(data, index, v_local);
   oMi_rotation_only.rotation(oMi.rotation());
@@ -271,7 +271,7 @@ void RobotWrapper::frameAcceleration(const Data& data,
 Motion RobotWrapper::frameAccelerationWorldOriented(
     const Data& data, const Model::FrameIndex index) const {
   Motion a_local, a_world;
-  SE3 oMi, oMi_rotation_only;
+  SE3 oMi, oMi_rotation_only = SE3::Identity();
   framePosition(data, index, oMi);
   frameAcceleration(data, index, a_local);
   oMi_rotation_only.rotation(oMi.rotation());
@@ -306,7 +306,7 @@ void RobotWrapper::frameClassicAcceleration(const Data& data,
 Motion RobotWrapper::frameClassicAccelerationWorldOriented(
     const Data& data, const Model::FrameIndex index) const {
   Motion a_local, a_world;
-  SE3 oMi, oMi_rotation_only;
+  SE3 oMi, oMi_rotation_only = SE3::Identity();
   framePosition(data, index, oMi);
   frameClassicAcceleration(data, index, a_local);
   oMi_rotation_only.rotation(oMi.rotation());

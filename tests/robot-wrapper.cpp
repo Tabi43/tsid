@@ -8,6 +8,7 @@
 #include <boost/utility/binary.hpp>
 
 #include "tsid/robots/robot-wrapper.hpp"
+#include <pinocchio/algorithm/frames.hpp>
 #include <pinocchio/algorithm/joint-configuration.hpp>
 
 using namespace tsid;
@@ -49,6 +50,45 @@ BOOST_AUTO_TEST_CASE(test_robot_wrapper) {
   std::cout << com << std::endl;
   BOOST_CHECK(robot.nq() == 38);
   BOOST_CHECK(robot.nv() == 37);
+}
+
+// Leaves large values on the stack, where the next call puts its locals.
+__attribute__((noinline)) void dirtyStack() {
+  volatile double x[600];
+  for (int i = 0; i < 600; ++i) x[i] = 1e3 + i;
+}
+
+BOOST_AUTO_TEST_CASE(test_world_oriented_frame_motions) {
+  using namespace pinocchio;
+
+  const std::string romeo_model_path = TSID_SOURCE_DIR "/models/romeo";
+  RobotWrapper robot(romeo_model_path + "/urdf/romeo.urdf",
+                     std::vector<std::string>(1, romeo_model_path),
+                     pinocchio::JointModelFreeFlyer(), false);
+  const Model& model = robot.model();
+  const Model::FrameIndex frame = model.getFrameId("LWristPitch");
+  Data data(model);
+
+  for (int i = 0; i < 20; ++i) {
+    const Vector ub = Vector::Ones(robot.nq());
+    forwardKinematics(model, data, randomConfiguration(model, -ub, ub),
+                      Vector::Random(robot.nv()), Vector::Random(robot.nv()));
+    updateFramePlacements(model, data);
+
+    dirtyStack();
+    const Motion v = robot.frameVelocityWorldOriented(data, frame);
+    BOOST_CHECK(v.isApprox(
+        getFrameVelocity(model, data, frame, LOCAL_WORLD_ALIGNED), 1e-9));
+    dirtyStack();
+    const Motion a = robot.frameAccelerationWorldOriented(data, frame);
+    BOOST_CHECK(a.isApprox(
+        getFrameAcceleration(model, data, frame, LOCAL_WORLD_ALIGNED), 1e-9));
+    dirtyStack();
+    const Motion c = robot.frameClassicAccelerationWorldOriented(data, frame);
+    BOOST_CHECK(c.isApprox(getFrameClassicalAcceleration(model, data, frame,
+                                                         LOCAL_WORLD_ALIGNED),
+                           1e-9));
+  }
 }
 
 BOOST_AUTO_TEST_SUITE_END()
